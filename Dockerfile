@@ -64,13 +64,3 @@ RUN chmod 0644 /etc/cron.d/cron \
 COPY artifacts/docker-entrypoint.sh /usr/local/bin/
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["apache2-foreground"]
-
-#######################
-# XDEBUG Installation
-#######################
-FROM sendy AS debug
-# Install xdebug extension
-RUN pecl channel-update pecl.php.net \
-  && pecl install xdebug \
-  && docker-php-ext-enable xdebug \
-  && rm -rf /tmp/pear
