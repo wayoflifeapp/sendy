@@ -2,7 +2,7 @@
 # Docker with Sendy Email Campaign Marketing
 #
 
-FROM php:8.2-apache AS sendy
+FROM php:8.4-apache AS sendy
 
 ARG SENDY_VER=7.1.8
 ARG ARTIFACT_DIR=7.1.8
@@ -16,7 +16,9 @@ RUN apt -qq update && apt -qq upgrade -y \
   # Install php extension mysqli
   && docker-php-ext-install calendar gettext mysqli \
   # Remove unused packages
-  && apt autoremove -y
+  && apt autoremove -y \
+  # Drop apt lists to keep the image small
+  && rm -rf /var/lib/apt/lists/*
 
 # Copy artifacts
 COPY ./artifacts/${ARTIFACT_DIR}/ /tmp
@@ -25,10 +27,11 @@ COPY ./artifacts/${ARTIFACT_DIR}/ /tmp
 RUN unzip /tmp/sendy-${SENDY_VER}.zip -d /tmp \
   && cp -r /tmp/includes/* /tmp/sendy/includes \
   && mkdir -p /tmp/sendy/uploads/csvs \
-  && chmod -R 777 /tmp/sendy/uploads \
   && rm -rf /var/www/html \
   && mv /tmp/sendy /var/www/html \
   && chown -R www-data:www-data /var/www \
+  # Apache runs as www-data, which now owns uploads, so 777 is not needed
+  && chmod -R 755 /var/www/html/uploads \
   && mv /usr/local/etc/php/php.ini-production /usr/local/etc/php/php.ini \
   && rm -rf /tmp/* \
   && echo "\nServerName \${SENDY_FQDN}" > /etc/apache2/conf-available/serverName.conf \
@@ -36,10 +39,15 @@ RUN unzip /tmp/sendy-${SENDY_VER}.zip -d /tmp \
   && printf "\n\n# Ensure X-Powered-By is always removed regardless of php.ini or other settings.\n\
   Header always unset \"X-Powered-By\"\n\
   Header unset \"X-Powered-By\"\n" >> /var/www/html/.htaccess \
-  && printf "[PHP]\nerror_reporting = E_ALL & ~E_NOTICE & ~E_STRICT & ~E_DEPRECATED\n" > /usr/local/etc/php/conf.d/error_reporting.ini
+  # E_STRICT is deprecated in PHP 8.4 (and has been a no-op since 8.0)
+  && printf "[PHP]\nerror_reporting = E_ALL & ~E_NOTICE & ~E_DEPRECATED\n" > /usr/local/etc/php/conf.d/error_reporting.ini \
+  # Hardening: PHP2Shell is reached through session upload progress, which Sendy does not use
+  && printf "[PHP]\nexpose_php = Off\nsession.upload_progress.enabled = Off\n" > /usr/local/etc/php/conf.d/zz-security.ini \
+  # Never execute PHP from the uploads directory
+  && printf '<Directory /var/www/html/uploads>\n  php_admin_flag engine off\n  <FilesMatch "\\.(php|phar|phtml|pht)$">\n    Require all denied\n  </FilesMatch>\n</Directory>\n' > /etc/apache2/conf-available/sendy-uploads.conf
 
 # Apache config
-RUN a2enconf serverName
+RUN a2enconf serverName sendy-uploads
 
 # Apache modules
 RUN a2enmod rewrite headers
