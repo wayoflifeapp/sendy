@@ -42,7 +42,7 @@ RUN unzip /tmp/sendy-${SENDY_VER}.zip -d /tmp \
   # E_STRICT is deprecated in PHP 8.4 (and has been a no-op since 8.0)
   && printf "[PHP]\nerror_reporting = E_ALL & ~E_NOTICE & ~E_DEPRECATED\n" > /usr/local/etc/php/conf.d/error_reporting.ini \
   # Hardening: PHP2Shell is reached through session upload progress, which Sendy does not use
-  && printf "[PHP]\nexpose_php = Off\nsession.upload_progress.enabled = Off\n" > /usr/local/etc/php/conf.d/zz-security.ini \
+  && printf "[PHP]\nexpose_php = Off\nsession.upload_progress.enabled = Off\nsession.cookie_secure = On\nsession.cookie_httponly = On\nsession.cookie_samesite = Lax\n" > /usr/local/etc/php/conf.d/zz-security.ini \
   # Never execute PHP from the uploads directory
   && printf '<Directory /var/www/html/uploads>\n  php_admin_flag engine off\n  <FilesMatch "\\.(php|phar|phtml|pht)$">\n    Require all denied\n  </FilesMatch>\n</Directory>\n' > /etc/apache2/conf-available/sendy-uploads.conf
 
